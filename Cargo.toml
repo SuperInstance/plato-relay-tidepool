@@ -1,0 +1,5 @@
+[package]
+name = "plato-relay-tidepool"
+version = "0.1.0"
+edition = "2021"
+description = "TidePoolLayer adapter for plato-relay — trust-weighted message routing as async buffer"
