@@ -23,9 +23,9 @@ pub trait TidePoolLayer {
 #[derive(Debug, Clone)]
 pub struct QueuedMessage {
     pub payload: Vec<u8>,
-    pub priority: f32,       // 0.0-1.0, higher = delivered first
-    pub sender_trust: f32,   // sender's trust level
-    pub enqueued_at: u64,    // nanosecond timestamp
+    pub priority: f32,     // 0.0-1.0, higher = delivered first
+    pub sender_trust: f32, // sender's trust level
+    pub enqueued_at: u64,  // nanosecond timestamp
     pub hops: u32,
 }
 
@@ -41,12 +41,12 @@ impl QueuedMessage {
     }
 
     pub fn with_priority(mut self, p: f32) -> Self {
-        self.priority = p.max(0.0).min(1.0);
+        self.priority = p.clamp(0.0, 1.0);
         self
     }
 
     pub fn with_trust(mut self, t: f32) -> Self {
-        self.sender_trust = t.max(0.0).min(1.0);
+        self.sender_trust = t.clamp(0.0, 1.0);
         self
     }
 
@@ -71,11 +71,23 @@ pub struct TidePoolAdapter {
 
 impl TidePoolAdapter {
     pub fn new() -> Self {
-        Self { buffer: VecDeque::new(), capacity: 1024, total_enqueued: 0, total_dequeued: 0, total_dropped: 0 }
+        Self {
+            buffer: VecDeque::new(),
+            capacity: 1024,
+            total_enqueued: 0,
+            total_dequeued: 0,
+            total_dropped: 0,
+        }
     }
 
     pub fn with_capacity(cap: usize) -> Self {
-        Self { buffer: VecDeque::new(), capacity: cap, total_enqueued: 0, total_dequeued: 0, total_dropped: 0 }
+        Self {
+            buffer: VecDeque::new(),
+            capacity: cap,
+            total_enqueued: 0,
+            total_dequeued: 0,
+            total_dropped: 0,
+        }
     }
 
     /// Enqueue with trust and priority metadata
@@ -94,15 +106,17 @@ impl TidePoolAdapter {
 
     /// Dequeue highest-priority message (trust-weighted)
     pub fn dequeue_priority(&mut self) -> Option<QueuedMessage> {
-        if self.buffer.is_empty() { return None; }
+        if self.buffer.is_empty() {
+            return None;
+        }
 
         // Find highest effective priority
-        let best_idx = (0..self.buffer.len())
-            .max_by(|a, b| {
-                self.buffer[*a].effective_priority()
-                    .partial_cmp(&self.buffer[*b].effective_priority())
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })?;
+        let best_idx = (0..self.buffer.len()).max_by(|a, b| {
+            self.buffer[*a]
+                .effective_priority()
+                .partial_cmp(&self.buffer[*b].effective_priority())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })?;
 
         let msg = self.buffer.remove(best_idx)?;
         self.total_dequeued += 1;
@@ -110,13 +124,21 @@ impl TidePoolAdapter {
     }
 
     /// Stats
-    pub fn total_enqueued(&self) -> u64 { self.total_enqueued }
-    pub fn total_dequeued(&self) -> u64 { self.total_dequeued }
-    pub fn total_dropped(&self) -> u64 { self.total_dropped }
+    pub fn total_enqueued(&self) -> u64 {
+        self.total_enqueued
+    }
+    pub fn total_dequeued(&self) -> u64 {
+        self.total_dequeued
+    }
+    pub fn total_dropped(&self) -> u64 {
+        self.total_dropped
+    }
 
     /// Average trust of buffered messages
     pub fn avg_buffer_trust(&self) -> f32 {
-        if self.buffer.is_empty() { return 0.0; }
+        if self.buffer.is_empty() {
+            return 0.0;
+        }
         let sum: f32 = self.buffer.iter().map(|m| m.sender_trust).sum();
         sum / self.buffer.len() as f32
     }
@@ -130,7 +152,9 @@ impl TidePoolAdapter {
 }
 
 impl Default for TidePoolAdapter {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl TidePoolLayer for TidePoolAdapter {
@@ -168,21 +192,33 @@ pub struct TrustRouter {
 
 impl TrustRouter {
     pub fn new() -> Self {
-        Self { pools: HashMap::new(), trust: HashMap::new(), default_trust: 0.5 }
+        Self {
+            pools: HashMap::new(),
+            trust: HashMap::new(),
+            default_trust: 0.5,
+        }
     }
 
     pub fn with_default_trust(t: f32) -> Self {
-        Self { pools: HashMap::new(), trust: HashMap::new(), default_trust: t }
+        Self {
+            pools: HashMap::new(),
+            trust: HashMap::new(),
+            default_trust: t,
+        }
     }
 
     /// Register an agent with a pool
     pub fn register_agent(&mut self, agent_id: &str, capacity: usize) {
-        self.pools.insert(agent_id.to_string(), TidePoolAdapter::with_capacity(capacity));
+        self.pools.insert(
+            agent_id.to_string(),
+            TidePoolAdapter::with_capacity(capacity),
+        );
     }
 
     /// Set trust level for an agent
     pub fn set_trust(&mut self, agent_id: &str, trust: f32) {
-        self.trust.insert(agent_id.to_string(), trust.max(0.0).min(1.0));
+        self.trust
+            .insert(agent_id.to_string(), trust.clamp(0.0, 1.0));
     }
 
     /// Get trust for an agent
@@ -206,7 +242,10 @@ impl TrustRouter {
 
     /// Buffer size for an agent
     pub fn buffer_size(&self, agent_id: &str) -> usize {
-        self.pools.get(agent_id).map(|p| p.buffer_len()).unwrap_or(0)
+        self.pools
+            .get(agent_id)
+            .map(|p| p.buffer_len())
+            .unwrap_or(0)
     }
 
     /// Total messages across all pools
@@ -215,16 +254,23 @@ impl TrustRouter {
     }
 
     /// Agent count
-    pub fn agent_count(&self) -> usize { self.pools.len() }
+    pub fn agent_count(&self) -> usize {
+        self.pools.len()
+    }
 }
 
 impl Default for TrustRouter {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 fn nanos_now() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0)
 }
 
 // ── Tests ────────────────────────────────────────────────
@@ -285,10 +331,8 @@ mod tests {
 
     #[test]
     fn test_effective_priority() {
-        let high_trust = QueuedMessage::new(b"hi")
-            .with_trust(0.9).with_priority(0.5);
-        let low_trust = QueuedMessage::new(b"hi")
-            .with_trust(0.1).with_priority(0.5);
+        let high_trust = QueuedMessage::new(b"hi").with_trust(0.9).with_priority(0.5);
+        let low_trust = QueuedMessage::new(b"hi").with_trust(0.1).with_priority(0.5);
 
         // 0.5 * (0.3 + 0.7 * 0.9) = 0.5 * 0.93 = 0.465
         assert!((high_trust.effective_priority() - 0.465).abs() < 0.01);
@@ -327,9 +371,9 @@ mod tests {
         pool.enqueue(b"b"); // dropped (over capacity)
         pool.dequeue();
 
-        assert_eq!(pool.total_enqueued(), 1);  // only 'a' was actually enqueued
+        assert_eq!(pool.total_enqueued(), 1); // only 'a' was actually enqueued
         assert_eq!(pool.total_dequeued(), 1);
-        assert_eq!(pool.total_dropped(), 1);   // 'b' was dropped
+        assert_eq!(pool.total_dropped(), 1); // 'b' was dropped
     }
 
     #[test]
@@ -386,7 +430,9 @@ mod tests {
 
     #[test]
     fn test_queued_message_clamping() {
-        let msg = QueuedMessage::new(b"test").with_priority(2.0).with_trust(-0.5);
+        let msg = QueuedMessage::new(b"test")
+            .with_priority(2.0)
+            .with_trust(-0.5);
         assert_eq!(msg.priority, 1.0);
         assert_eq!(msg.sender_trust, 0.0);
     }
